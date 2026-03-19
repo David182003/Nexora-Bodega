@@ -1,4 +1,3 @@
-
 // ============================================================
 // STATE
 // ============================================================
@@ -61,7 +60,6 @@ document.addEventListener('firebase-ready', async () => {
   }
 });
 
-// Timeout fallback → demo data
 setTimeout(() => {
   if(!fbReady) {
     console.warn('Firebase no responde, cargando demo');
@@ -86,19 +84,16 @@ function setFBStatus(live) {
 async function loadFromFirebase() {
   const { collection, getDocs, query, orderBy } = window._fs;
   const db = window._db;
-
   const [pSnap, cSnap, sSnap, fSnap] = await Promise.all([
     getDocs(collection(db,'productos')),
     getDocs(collection(db,'clientes')),
     getDocs(query(collection(db,'ventas'), orderBy('createdAt','desc'))),
     getDocs(query(collection(db,'fiados'), orderBy('date','desc'))),
   ]);
-
   DB_PRODUCTS = pSnap.docs.map(d=>({id:d.id,...d.data()}));
   DB_CLIENTS  = cSnap.docs.map(d=>({id:d.id,...d.data()}));
   DB_SALES    = sSnap.docs.map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.()}));
   DB_FIADOS   = fSnap.docs.map(d=>({id:d.id,...d.data(),date:d.data().date?.toDate?.()}));
-
   afterLoad();
 }
 
@@ -111,7 +106,6 @@ function loadDemo() {
 }
 
 function afterLoad() {
-  // hide loading
   setTimeout(()=>{ document.getElementById('loadingScreen').classList.add('hide'); }, 600);
   refreshAll();
 }
@@ -129,7 +123,7 @@ function refreshAll() {
 // NAV
 // ============================================================
 const pageMap = {dashboard:'Dashboard',inventario:'Inventario',ventas:'Punto de Venta',scanner:'Escáner',clientes:'Clientes',ajustes:'Ajustes'};
-const fabPages = ['inventario','clientes'];  // ajustes never shows FAB
+const fabPages = ['inventario','clientes'];
 
 function go(page, sbEl, bnEl) {
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
@@ -143,6 +137,14 @@ function go(page, sbEl, bnEl) {
   const fab = document.getElementById('fab');
   fab.style.display = fabPages.includes(page) ? 'flex' : 'none';
   closeSB();
+  // Si abre ajustes, inicializa el volumen
+  if(page === 'ajustes') {
+    setTimeout(() => {
+      const vol = Math.round(soundVolume * 100);
+      const slider = document.getElementById('volumeSlider');
+      if(slider) { slider.value = vol; updateVolume(vol); }
+    }, 80);
+  }
 }
 
 function fabAction() {
@@ -174,7 +176,13 @@ function closeSB() {
 // ============================================================
 // MODAL
 // ============================================================
-function openM(id) { document.getElementById(id).classList.add('open'); }
+function openM(id) {
+  document.getElementById(id).classList.add('open');
+  // Reproducir sonido cuando se confirma la venta
+  if(id === 'mSale') {
+    playSaleSound();
+  }
+}
 function closeM(id) { document.getElementById(id).classList.remove('open'); }
 document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open')}));
 
@@ -279,7 +287,6 @@ function renderInv() {
     '<div style="grid-column:1/-1;text-align:center;color:var(--text3);font-size:13px;padding:32px">Sin resultados</div>';
 }
 
-// ── Image helper: returns <img> with emoji fallback ──
 function prodImg(p, cls='') {
   const fb = p.emoji || '📦';
   if(p.imageUrl) {
@@ -443,7 +450,6 @@ async function finalize() {
 
   const client=fiadoClientId?DB_CLIENTS.find(c=>c.id===fiadoClientId):null;
 
-  // Check crédito disponible
   if(payMethod==='fiado'&&client){
     const avail=client.limit-client.debt;
     if(total>avail){
@@ -467,12 +473,9 @@ async function finalize() {
       const db = window._db;
       saleData.createdAt = serverTimestamp();
       const sRef = await addDoc(collection(db,'ventas'), saleData);
-
-      // update stock
       for(const i of items) {
         await updateDoc(doc(db,'productos',i.id), { stock: increment(-i.qty) });
       }
-      // if fiado → create fiado record + update client debt
       if(payMethod==='fiado'&&fiadoClientId) {
         await addDoc(collection(db,'fiados'), {
           clientId:fiadoClientId, clientName:client.name,
@@ -481,10 +484,8 @@ async function finalize() {
         });
         await updateDoc(doc(db,'clientes',fiadoClientId), { debt: increment(total) });
       }
-      // reload
       await loadFromFirebase();
     } else {
-      // demo mode
       const newSale={...saleData,id:'s'+Date.now()};
       DB_SALES.unshift(newSale);
       items.forEach(i=>{
@@ -498,7 +499,6 @@ async function finalize() {
       refreshAll();
     }
 
-    // show modal
     document.getElementById('saleTotal').textContent=fmt(total);
     const mthMap={efectivo:'💵 Efectivo',yape:'📱 Yape',fiado:'📋 Fiado a '+client?.name};
     document.getElementById('salePay').textContent=mthMap[payMethod]||payMethod;
@@ -511,7 +511,7 @@ async function finalize() {
       document.getElementById('saleTtl').textContent='¡Venta Registrada!';
       document.getElementById('saleDesc').textContent='La venta se procesó correctamente';
     }
-    openM('mSale');
+    openM('mSale'); // <-- aquí se abre el modal y también dispara el sonido
   } catch(e) {
     console.error(e);
     toast('Error al guardar. Reintenta.','❌','err');
@@ -637,7 +637,6 @@ function showClientDetail(id) {
   const bar=document.getElementById('cdBar');
   bar.style.width=pct+'%';
   bar.style.background=pct<40?'var(--green)':pct<75?'var(--yellow)':'var(--red)';
-  // historial
   const hist=DB_FIADOS.filter(f=>f.clientId===id);
   const histEl=document.getElementById('cdHist');
   if(!hist.length){histEl.innerHTML='<div style="text-align:center;color:var(--text3);font-size:13px;padding:20px">Sin fiados registrados</div>';}
@@ -654,7 +653,6 @@ function showClientDetail(id) {
       </div>`;
     }).join('');
   }
-  // summary totals
   const pending = hist.filter(f=>f.status!=='pagado');
   const pendTotal = pending.reduce((s,f)=>s+(f.total||0),0);
   const sumEl = document.getElementById('cdSummary');
@@ -665,10 +663,8 @@ function showClientDetail(id) {
   } else {
     sumEl.style.display='none';
   }
-  // pay btn
   document.getElementById('cdPayBtn').onclick=()=>registerPayment(id);
   document.getElementById('cdPayBtn').style.display=c.debt>0?'block':'none';
-  // WhatsApp / PDF buttons show only if there's history
   const waBtn = document.getElementById('cdWaBtn');
   const pdfBtn = document.getElementById('cdPdfBtn');
   if(waBtn)  waBtn.style.display  = hist.length ? 'flex' : 'none';
@@ -775,59 +771,25 @@ function dateStr(d){
 }
 
 // ============================================================
-// EMOJI PICKER — Catálogo de bodega
+// EMOJI PICKER
 // ============================================================
 const EMOJI_CATALOG = {
-  'Bebidas': [
-    '🥤','🧃','🍺','🍻','🍾','🍷','🥛','☕','🧋','🍵','🫖','🍶',
-    '🥂','🧉','🍹','🍸','🫗','💧','🧊','🫧','🍼','🥃'
-  ],
-  'Lácteos': [
-    '🥛','🧀','🧈','🍦','🍨','🥚','🍳','🫙','🥣','🍮'
-  ],
-  'Panadería': [
-    '🍞','🥖','🥐','🫓','🥨','🥯','🧇','🥞','🍩','🍪',
-    '🎂','🍰','🧁','🥧','🍫','🍬','🍭','🍮','🍯'
-  ],
-  'Snacks': [
-    '🍟','🍿','🥜','🌰','🍪','🧁','🍫','🍬','🍭','🍡',
-    '🍣','🍱','🥡','🍘','🍙','🍚','🥟','🫔','🌮','🌯',
-    '🥙','🧆','🍢','🍧'
-  ],
-  'Frutas': [
-    '🍎','🍊','🍋','🍇','🍓','🍒','🍑','🥭','🍍','🥥',
-    '🍌','🍉','🍈','🫐','🍏','🍐','🥝','🍅','🫒','🥑',
-    '🍆','🌽','🥦','🥬','🥒','🫛','🧅','🧄','🥕','🌶'
-  ],
-  'Carnes': [
-    '🥩','🍗','🍖','🌭','🍔','🥓','🍣','🦐','🦑','🦞',
-    '🦀','🐟','🍤','🥚','🥚'
-  ],
-  'Abarrotes': [
-    '🫙','🧴','🧹','🧺','🧻','🧼','🪣','🧽','🫧','🪥',
-    '🧯','🔋','💡','🪫','🧲','🔌','🪛','🔧','📦','🗃',
-    '🥫','🧂','🫚','🫛','🌿','🍃','🌾','🫘','🥜','🌻'
-  ],
-  'Limpieza': [
-    '🧴','🧹','🧺','🧻','🧼','🪣','🧽','🫧','🪥','🧯',
-    '🧤','🧦','🧣','👕','🧢','🪒','💊','💉','🩹','🩺'
-  ],
-  'Hogar': [
-    '🏠','🪑','🛋','🛏','🚿','🛁','🪞','🪟','🪴','🕯',
-    '💡','🔦','🕰','⏰','📱','💻','📺','📻','🎮','🃏'
-  ],
-  'Varios': [
-    '📦','🎁','🛍','🪙','💰','💵','🏷','📋','✏','📝',
-    '🔑','🪝','⭐','❤','✅','🆕','🔥','💯','🎯','🎪',
-    '🧸','🎀','🌟','💎','🏆','🥇','🎉','🪅','🎊','🎈'
-  ],
+  'Bebidas': ['🥤','🧃','🍺','🍻','🍾','🍷','🥛','☕','🧋','🍵','🫖','🍶','🥂','🧉','🍹','🍸','🫗','💧','🧊','🫧','🍼','🥃'],
+  'Lácteos': ['🥛','🧀','🧈','🍦','🍨','🥚','🍳','🫙','🥣','🍮'],
+  'Panadería': ['🍞','🥖','🥐','🫓','🥨','🥯','🧇','🥞','🍩','🍪','🎂','🍰','🧁','🥧','🍫','🍬','🍭','🍮','🍯'],
+  'Snacks': ['🍟','🍿','🥜','🌰','🍪','🧁','🍫','🍬','🍭','🍡','🍣','🍱','🥡','🍘','🍙','🍚','🥟','🫔','🌮','🌯','🥙','🧆','🍢','🍧'],
+  'Frutas': ['🍎','🍊','🍋','🍇','🍓','🍒','🍑','🥭','🍍','🥥','🍌','🍉','🍈','🫐','🍏','🍐','🥝','🍅','🫒','🥑','🍆','🌽','🥦','🥬','🥒','🫛','🧅','🧄','🥕','🌶'],
+  'Carnes': ['🥩','🍗','🍖','🌭','🍔','🥓','🍣','🦐','🦑','🦞','🦀','🐟','🍤','🥚'],
+  'Abarrotes': ['🫙','🧴','🧹','🧺','🧻','🧼','🪣','🧽','🫧','🪥','🧯','🔋','💡','🪫','🧲','🔌','🪛','🔧','📦','🗃','🥫','🧂','🫚','🫛','🌿','🍃','🌾','🫘','🥜','🌻'],
+  'Limpieza': ['🧴','🧹','🧺','🧻','🧼','🪣','🧽','🫧','🪥','🧯','🧤','🧦','🧣','👕','🧢','🪒','💊','💉','🩹','🩺'],
+  'Hogar': ['🏠','🪑','🛋','🛏','🚿','🛁','🪞','🪟','🪴','🕯','💡','🔦','🕰','⏰','📱','💻','📺','📻','🎮','🃏'],
+  'Varios': ['📦','🎁','🛍','🪙','💰','💵','🏷','📋','✏','📝','🔑','🪝','⭐','❤','✅','🆕','🔥','💯','🎯','🎪','🧸','🎀','🌟','💎','🏆','🥇','🎉','🪅','🎊','🎈'],
 };
 
 let selectedEmoji = '🥤';
 let activeCat = 'Bebidas';
 
 function buildEmojiPicker() {
-  // Build tabs
   const tabs = document.getElementById('ecatTabs');
   tabs.innerHTML = Object.keys(EMOJI_CATALOG).map(cat => `
     <button class="ecat-tab ${cat===activeCat?'on':''}" onclick="switchEcat('${cat}')">${cat}</button>
@@ -856,8 +818,9 @@ function pickEmoji(em) {
   selectedEmoji = em;
   document.getElementById('pEm').value = em;
   document.getElementById('emojiPreview').textContent = em;
+  const fb = document.getElementById('imgUrlFallback');
+  if(fb) fb.textContent = em;
   renderEmojiGrid();
-  // small visual feedback
   const prev = document.getElementById('emojiPreview');
   prev.style.transform = 'scale(1.2)';
   setTimeout(() => prev.style.transform = '', 200);
@@ -870,7 +833,6 @@ function toggleEmojiPicker() {
   panel.classList.toggle('open');
 }
 
-// Close picker when clicking outside the modal form
 document.addEventListener('click', e => {
   const panel = document.getElementById('emojiPanel');
   if(!panel) return;
@@ -880,7 +842,6 @@ document.addEventListener('click', e => {
   }
 });
 
-// Reset picker when modal opens
 const origOpenM = window.openM;
 window.openM = function(id) {
   if(id === 'mProd') {
@@ -898,47 +859,24 @@ window.openM = function(id) {
   else document.getElementById(id)?.classList.add('open');
 };
 
-
-// ── Image URL live preview ──────────────────────────────────────
 function previewImgUrl(url) {
   const wrap  = document.getElementById('imgUrlPreview');
   const img   = document.getElementById('imgUrlImg');
   const fb    = document.getElementById('imgUrlFallback');
   if(!url.trim()) {
-    img.style.display = 'none';
-    img.src = '';
+    img.style.display = 'none'; img.src = '';
     fb.style.display = 'flex';
     wrap.classList.remove('loaded','error');
     return;
   }
-  img.src = url;
-  img.style.display = 'block';
-  fb.style.display = 'none';
+  img.src = url; img.style.display = 'block'; fb.style.display = 'none';
   img.onload  = () => { wrap.classList.add('loaded');  wrap.classList.remove('error'); };
   img.onerror = () => {
-    img.style.display = 'none';
-    fb.style.display  = 'flex';
-    // fallback emoji is always the selected one
+    img.style.display = 'none'; fb.style.display = 'flex';
     fb.textContent = document.getElementById('pEm').value || '📦';
     wrap.classList.add('error'); wrap.classList.remove('loaded');
   };
 }
-
-// Keep fallback emoji in sync with selected emoji
-const _origPickEmoji = typeof pickEmoji !== 'undefined' ? pickEmoji : null;
-function pickEmoji(em) {
-  selectedEmoji = em;
-  document.getElementById('pEm').value = em;
-  document.getElementById('emojiPreview').textContent = em;
-  // update fallback in img preview if URL is broken/empty
-  const fb = document.getElementById('imgUrlFallback');
-  if(fb) fb.textContent = em;
-  renderEmojiGrid();
-  const prev = document.getElementById('emojiPreview');
-  prev.style.transform = 'scale(1.2)';
-  setTimeout(() => prev.style.transform = '', 200);
-}
-
 
 // ============================================================
 // THEME SYSTEM
@@ -949,7 +887,7 @@ const THEMES = {
     '--text':'#e8f0ff','--text2':'#8ba0c0','--text3':'#4e6380',
     '--card':'rgba(15,28,46,0.9)','--border':'rgba(56,89,140,0.22)'
   },
-  light: null, // handled via body.light class
+  light: null,
   midnight: {
     '--bg':'#000000','--bg2':'#111111','--bg3':'#1a1a1a','--bg4':'#222222',
     '--text':'#f0f4f8','--text2':'#94a3b8','--text3':'#475569',
@@ -976,19 +914,14 @@ function applyTheme(name, el) {
   body.classList.remove('light','midnight');
   if(name === 'light')    body.classList.add('light');
   if(name === 'midnight') body.classList.add('midnight');
-  // apply CSS vars for midnight
   if(THEMES[name]) {
-    const vars = THEMES[name];
-    Object.entries(vars).forEach(([k,v]) => document.documentElement.style.setProperty(k,v));
+    Object.entries(THEMES[name]).forEach(([k,v]) => document.documentElement.style.setProperty(k,v));
   } else {
-    // dark: reset to defaults
     ['--bg','--bg2','--bg3','--bg4','--text','--text2','--text3','--card','--border']
       .forEach(k => document.documentElement.style.removeProperty(k));
   }
-  // update theme-color meta
   const metaColor = { dark:'#060d1a', light:'#f0f4f8', midnight:'#000000' };
   document.querySelector('meta[name="theme-color"]').content = metaColor[name] || '#060d1a';
-  // UI active state
   document.querySelectorAll('.theme-opt').forEach(o => o.classList.remove('on'));
   if(el) el.classList.add('on');
   else {
@@ -1024,17 +957,15 @@ function loadSavedPrefs() {
   document.documentElement.style.fontSize = currentFontSz + 'px';
   const lbl = document.getElementById('fontSizeLbl');
   if(lbl) lbl.textContent = currentFontSz + 'px';
-  // toggles
   const prefs = JSON.parse(localStorage.getItem('nx_prefs') || '{}');
   if(document.getElementById('togStockAlert')) document.getElementById('togStockAlert').checked = prefs.stockAlert !== false;
   if(document.getElementById('togFiadoAlert')) document.getElementById('togFiadoAlert').checked = prefs.fiadoAlert !== false;
-  if(document.getElementById('togSound'))      document.getElementById('togSound').checked      = prefs.sound === true;
+  // Toggle sonido: por defecto ACTIVADO
+  if(document.getElementById('togSound')) document.getElementById('togSound').checked = prefs.sound !== false;
   if(document.getElementById('bizName')  && prefs.bizName)  document.getElementById('bizName').value  = prefs.bizName;
   if(document.getElementById('bizCity')  && prefs.bizCity)  document.getElementById('bizCity').value  = prefs.bizCity;
   if(document.getElementById('currency') && prefs.currency) document.getElementById('currency').value = prefs.currency;
-  if(prefs.soundId) { selectedSoundId = prefs.soundId; localStorage.setItem('nx_sound', prefs.soundId); }
-  if(prefs.volume !== undefined) { soundVolume = prefs.volume; localStorage.setItem('nx_vol', prefs.volume); }
-  // update Firebase badge in settings
+  if(prefs.volume !== undefined) soundVolume = prefs.volume;
   setTimeout(() => {
     const b = document.getElementById('fbSetBadge');
     const d = document.getElementById('fbSyncDesc');
@@ -1055,7 +986,6 @@ function savePref() {
     bizName:    document.getElementById('bizName')?.value,
     bizCity:    document.getElementById('bizCity')?.value,
     currency:   document.getElementById('currency')?.value,
-    soundId:    selectedSoundId,
     volume:     soundVolume,
   };
   localStorage.setItem('nx_prefs', JSON.stringify(prefs));
@@ -1084,18 +1014,14 @@ function openEditProduct(id) {
   document.getElementById('eCod').value    = p.barcode || '';
   document.getElementById('eImgUrl').value = p.imageUrl || '';
   document.getElementById('eCat').value    = p.cat || 'Bebidas';
-  // emoji
   editEmojiSelected = p.emoji || '📦';
   document.getElementById('eEm').value = editEmojiSelected;
   document.getElementById('eEmojiPreview').textContent = editEmojiSelected;
-  // image preview
   const img = document.getElementById('eImgUrlImg');
   const fb  = document.getElementById('eImgUrlFallback');
   const wrap= document.getElementById('eImgUrlPreview');
   if(p.imageUrl) {
-    img.src = p.imageUrl;
-    img.style.display = 'block';
-    fb.style.display  = 'none';
+    img.src = p.imageUrl; img.style.display = 'block'; fb.style.display = 'none';
     img.onload  = () => wrap.classList.add('loaded');
     img.onerror = () => { img.style.display='none'; fb.style.display='flex'; fb.textContent=editEmojiSelected; wrap.classList.add('error'); };
   } else {
@@ -1103,7 +1029,6 @@ function openEditProduct(id) {
     fb.style.display  = 'flex'; fb.textContent = editEmojiSelected;
     wrap.classList.remove('loaded','error');
   }
-  // close edit emoji panel
   const ep = document.getElementById('eEmojiPanel');
   if(ep) ep.classList.remove('open');
   openM('mEditProd');
@@ -1163,7 +1088,6 @@ async function deleteProduct() {
   } catch(e) { console.error(e); toast('Error al eliminar','❌','err'); }
 }
 
-// Edit product emoji picker (separate instance)
 function buildEditEmojiPicker() {
   const tabs = document.getElementById('eEcatTabs');
   tabs.innerHTML = Object.keys(EMOJI_CATALOG).map(cat => `
@@ -1215,246 +1139,62 @@ function previewEditImgUrl(url) {
   img.onerror = () => { img.style.display='none'; fb.style.display='flex'; fb.textContent=document.getElementById('eEm').value||'📦'; wrap.classList.add('error'); wrap.classList.remove('loaded'); };
 }
 
-// Init prefs on load
 document.addEventListener('DOMContentLoaded', loadSavedPrefs);
 setTimeout(loadSavedPrefs, 100);
 
-
 // ============================================================
-// SOUND SYSTEM — Web Audio API (no external files needed)
+// SOUND SYSTEM — MP3 (subway-surfers-coin-collect.mp3)
 // ============================================================
-const SOUNDS = [
-  {
-    id: 'cash',
-    name: 'Caja registradora',
-    desc: 'Clásico "cha-ching"',
-    icon: '🛒',
-    generate: (ctx, vol) => {
-      // cha-ching: click + ring
-      const t = ctx.currentTime;
-      // click
-      const buf1 = ctx.createBuffer(1,ctx.sampleRate*0.05,ctx.sampleRate);
-      const d1 = buf1.getChannelData(0);
-      for(let i=0;i<d1.length;i++) d1[i]=(Math.random()*2-1)*Math.pow(1-i/d1.length,3);
-      const src1 = ctx.createBufferSource(); src1.buffer=buf1;
-      const g1=ctx.createGain(); g1.gain.value=vol*0.6;
-      src1.connect(g1); g1.connect(ctx.destination); src1.start(t);
-      // ring: two tones
-      [[880,0.1],[1108,0.15],[880,0.25],[1318,0.3]].forEach(([freq,delay])=>{
-        const osc=ctx.createOscillator(); osc.type='sine'; osc.frequency.value=freq;
-        const g=ctx.createGain();
-        g.gain.setValueAtTime(0,t+delay);
-        g.gain.linearRampToValueAtTime(vol*0.4,t+delay+0.02);
-        g.gain.exponentialRampToValueAtTime(0.001,t+delay+0.18);
-        osc.connect(g); g.connect(ctx.destination);
-        osc.start(t+delay); osc.stop(t+delay+0.2);
-      });
-    }
-  },
-  {
-    id: 'beep',
-    name: 'Beep limpio',
-    desc: 'Tono corto y claro',
-    icon: '📳',
-    generate: (ctx, vol) => {
-      const t = ctx.currentTime;
-      [0, 0.12].forEach(delay => {
-        const osc = ctx.createOscillator(); osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, t+delay);
-        osc.frequency.linearRampToValueAtTime(1100, t+delay+0.06);
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0, t+delay);
-        g.gain.linearRampToValueAtTime(vol*0.5, t+delay+0.01);
-        g.gain.exponentialRampToValueAtTime(0.001, t+delay+0.10);
-        osc.connect(g); g.connect(ctx.destination);
-        osc.start(t+delay); osc.stop(t+delay+0.12);
-      });
-    }
-  },
-  {
-    id: 'chime',
-    name: 'Campanita',
-    desc: 'Tono melodioso suave',
-    icon: '🔔',
-    generate: (ctx, vol) => {
-      const t = ctx.currentTime;
-      [[523,0],[659,0.1],[784,0.2],[1046,0.32]].forEach(([freq,delay])=>{
-        const osc=ctx.createOscillator(); osc.type='sine';
-        osc.frequency.value=freq;
-        const g=ctx.createGain();
-        g.gain.setValueAtTime(0,t+delay);
-        g.gain.linearRampToValueAtTime(vol*0.35,t+delay+0.015);
-        g.gain.exponentialRampToValueAtTime(0.001,t+delay+0.55);
-        osc.connect(g); g.connect(ctx.destination);
-        osc.start(t+delay); osc.stop(t+delay+0.6);
-      });
-    }
-  },
-  {
-    id: 'success',
-    name: 'Éxito',
-    desc: 'Fanfarria corta positiva',
-    icon: '🎉',
-    generate: (ctx, vol) => {
-      const t = ctx.currentTime;
-      [[523,0,0.08],[659,0.09,0.08],[784,0.18,0.08],[1046,0.28,0.25]].forEach(([freq,delay,dur])=>{
-        const osc=ctx.createOscillator(); osc.type='triangle';
-        osc.frequency.value=freq;
-        const g=ctx.createGain();
-        g.gain.setValueAtTime(0,t+delay);
-        g.gain.linearRampToValueAtTime(vol*0.38,t+delay+0.02);
-        g.gain.setValueAtTime(vol*0.38,t+delay+dur-0.04);
-        g.gain.linearRampToValueAtTime(0,t+delay+dur);
-        osc.connect(g); g.connect(ctx.destination);
-        osc.start(t+delay); osc.stop(t+delay+dur+0.02);
-      });
-    }
-  },
-  {
-    id: 'pop',
-    name: 'Pop suave',
-    desc: 'Clic discreto y rápido',
-    icon: '✨',
-    generate: (ctx, vol) => {
-      const t = ctx.currentTime;
-      const osc=ctx.createOscillator(); osc.type='sine';
-      osc.frequency.setValueAtTime(200,t);
-      osc.frequency.exponentialRampToValueAtTime(600,t+0.04);
-      const g=ctx.createGain();
-      g.gain.setValueAtTime(vol*0.6,t);
-      g.gain.exponentialRampToValueAtTime(0.001,t+0.08);
-      osc.connect(g); g.connect(ctx.destination);
-      osc.start(t); osc.stop(t+0.09);
-    }
-  },
-  {
-    id: 'arcade',
-    name: 'Arcade',
-    desc: 'Sonido retro de videojuego',
-    icon: '🎮',
-    generate: (ctx, vol) => {
-      const t = ctx.currentTime;
-      [[220,0],[330,0.06],[440,0.12],[660,0.18],[880,0.24],[1100,0.30]].forEach(([freq,delay])=>{
-        const osc=ctx.createOscillator(); osc.type='square';
-        osc.frequency.value=freq;
-        const g=ctx.createGain();
-        g.gain.setValueAtTime(vol*0.18,t+delay);
-        g.gain.linearRampToValueAtTime(0,t+delay+0.055);
-        osc.connect(g); g.connect(ctx.destination);
-        osc.start(t+delay); osc.stop(t+delay+0.06);
-      });
-    }
-  },
-  {
-    id: 'none',
-    name: 'Sin sonido',
-    desc: 'Venta silenciosa',
-    icon: '🔇',
-    generate: () => {}
-  },
-];
 
-let audioCtx = null;
-let selectedSoundId = localStorage.getItem('nx_sound') || 'cash';
+// Precargar el archivo MP3
+const saleAudio = new Audio('sounds/subway-surfers-coin-collect.mp3');
+saleAudio.preload = 'auto';
+
+// Volumen guardado (0.0 a 1.0), por defecto 70%
 let soundVolume = parseFloat(localStorage.getItem('nx_vol') || '0.7');
 
-function getAudioCtx() {
-  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if(audioCtx.state === 'suspended') audioCtx.resume();
-  return audioCtx;
-}
+// Aplica el volumen al objeto Audio
+saleAudio.volume = soundVolume;
 
-function playSound(id) {
+// ── Función principal: reproduce el MP3 solo si el toggle está activado ──
+function playSaleSound() {
   const togSound = document.getElementById('togSound');
+  // Si el toggle existe y está DESACTIVADO → no suena
   if(togSound && !togSound.checked) return;
-  const sound = SOUNDS.find(s => s.id === (id || selectedSoundId));
-  if(!sound || sound.id === 'none') return;
   try {
-    const ctx = getAudioCtx();
-    sound.generate(ctx, soundVolume);
-  } catch(e) { console.warn('Audio error:', e); }
+    saleAudio.volume = soundVolume;
+    saleAudio.currentTime = 0; // reinicia desde el inicio si ya estaba sonando
+    saleAudio.play().catch(e => console.warn('Audio bloqueado por el navegador:', e));
+  } catch(e) {
+    console.warn('Error al reproducir audio:', e);
+  }
 }
 
-function previewSound(id, e) {
-  e.stopPropagation();
-  playSound(id);
-}
-
-function selectSound(id) {
-  selectedSoundId = id;
-  localStorage.setItem('nx_sound', id);
-  renderSoundGrid();
-  savePref();
-}
-
+// ── Control de volumen desde Ajustes ──
 function updateVolume(val) {
   soundVolume = val / 100;
+  saleAudio.volume = soundVolume;
   localStorage.setItem('nx_vol', soundVolume);
   const lbl = document.getElementById('volLbl');
   if(lbl) lbl.textContent = val + '%';
-  // update slider gradient
+  // Actualiza el degradado visual del slider
   const slider = document.getElementById('volumeSlider');
   if(slider) slider.style.background = `linear-gradient(to right, var(--blue) 0%, var(--blue) ${val}%, var(--bg4) ${val}%)`;
 }
 
-function renderSoundGrid() {
-  const grid = document.getElementById('soundGrid');
-  if(!grid) return;
-  grid.innerHTML = SOUNDS.map(s => `
-    <div class="sound-opt ${s.id === selectedSoundId ? 'on' : ''}" onclick="selectSound('${s.id}')">
-      <div class="sound-ic">${s.icon}</div>
-      <div class="sound-info">
-        <div class="sound-name">${s.name}</div>
-        <div class="sound-desc">${s.desc}</div>
-      </div>
-      ${s.id !== 'none' ? `<button class="sound-play" onclick="previewSound('${s.id}',event)" title="Probar">▶</button>` : ''}
-    </div>
-  `).join('');
-}
-
-// Init sound grid when settings page is opened
-const _origGo = window.go;
-window.go = function(page, sbEl, bnEl) {
-  if(_origGo) _origGo(page, sbEl, bnEl);
-  if(page === 'ajustes') {
-    setTimeout(() => {
-      renderSoundGrid();
-      const vol = Math.round(soundVolume * 100);
-      const slider = document.getElementById('volumeSlider');
-      if(slider) { slider.value = vol; updateVolume(vol); }
-    }, 80);
-  }
-};
-
-// Override finalizeSale to play sound  
-const _origFinalize = window.finalize;
-window.finalize = async function() {
-  await _origFinalize();
-};
-
-// Hook into the modal showing after sale  
-const _origOpenM2 = window.openM;
-window.openM = function(id) {
-  _origOpenM2(id);
-  if(id === 'mSale') {
-    setTimeout(() => playSound(), 150);
-  }
-};
-
-// Load saved volume on start
-(function initSoundPrefs() {
-  const vol = Math.round(soundVolume * 100);
+// ── Inicializar el slider de volumen al cargar ──
+(function initVolumeSlider() {
   setTimeout(() => {
+    const vol = Math.round(soundVolume * 100);
     const slider = document.getElementById('volumeSlider');
     const lbl    = document.getElementById('volLbl');
     if(slider) { slider.value = vol; updateVolume(vol); }
     if(lbl) lbl.textContent = vol + '%';
-  }, 200);
+  }, 250);
 })();
 
-
 // ============================================================
-// PDF EXPORT + WHATSAPP — Client Fiado History
+// PDF EXPORT + WHATSAPP
 // ============================================================
 let currentClientId = null;
 
@@ -1464,10 +1204,8 @@ function getClientFiadoData() {
   return { c, hist };
 }
 
-// ── Build the PDF HTML string ─────────────────────────────────
 function buildFiadoHTML(c, hist, forPrint) {
   const pending = hist.filter(f => f.status !== 'pagado');
-  const paid    = hist.filter(f => f.status === 'pagado');
   const total   = pending.reduce((s,f) => s+(f.total||0), 0);
   const bizName = document.getElementById('bizName')?.value || 'Mi Bodega';
   const currency= document.getElementById('currency')?.value || 'S/';
@@ -1496,7 +1234,6 @@ function buildFiadoHTML(c, hist, forPrint) {
 
   return `
     <div style="max-width:480px;margin:0 auto;font-family:'DM Sans',Arial,sans-serif;color:#0f172a;background:#fff;padding:${forPrint?'20px':'0'}">
-      <!-- HEADER -->
       <div style="background:linear-gradient(135deg,#0A84FF,#7C3AED);padding:24px 24px 20px;border-radius:${forPrint?'0':'12px 12px 0 0'}">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
           <div style="width:40px;height:40px;background:rgba(255,255,255,.2);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px">📦</div>
@@ -1506,8 +1243,6 @@ function buildFiadoHTML(c, hist, forPrint) {
           </div>
         </div>
       </div>
-
-      <!-- CLIENTE -->
       <div style="background:#f8fafc;padding:16px 20px;border-bottom:1px solid #e2e8f0">
         <div style="display:flex;align-items:center;gap:10px">
           <div style="width:42px;height:42px;border-radius:10px;background:linear-gradient(135deg,#0A84FF,#7C3AED);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;color:#fff;flex-shrink:0">
@@ -1532,28 +1267,22 @@ function buildFiadoHTML(c, hist, forPrint) {
             <div style="font-size:16px;font-weight:800;color:#10b981">${currency}${Math.max(0,(c.limit||0)-total).toFixed(2)}</div>
           </div>
         </div>
-        <!-- progress bar -->
         <div style="margin-top:10px">
           <div style="height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden">
             <div style="height:100%;border-radius:99px;background:${(total/(c.limit||1))*100<40?'#10b981':(total/(c.limit||1))*100<75?'#f59e0b':'#ef4444'};width:${Math.min(100,(total/(c.limit||1))*100).toFixed(1)}%"></div>
           </div>
         </div>
       </div>
-
-      <!-- HISTORIAL -->
       <div style="background:#fff;border:1px solid #e2e8f0;${forPrint?'':'border-radius:0 0 12px 12px'}">
         <div style="padding:12px 16px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.8px">
           Detalle de Fiados (${hist.length} registros)
         </div>
         ${rows || '<div style="padding:20px;text-align:center;color:#94a3b8;font-size:13px">Sin registros</div>'}
-        <!-- TOTAL -->
         <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#fefce8;border-top:2px solid #fde68a">
           <span style="font-size:14px;font-weight:700;color:#92400e">💰 Total a cancelar</span>
           <span style="font-size:20px;font-weight:800;color:#d97706">${currency}${total.toFixed(2)}</span>
         </div>
       </div>
-
-      <!-- FOOTER -->
       <div style="padding:14px 16px;text-align:center;color:#94a3b8;font-size:11px;margin-top:8px">
         Generado por <strong>Nexora Bodega</strong> · ${today}
       </div>
@@ -1561,51 +1290,36 @@ function buildFiadoHTML(c, hist, forPrint) {
   `;
 }
 
-// ── EXPORT PDF ────────────────────────────────────────────────
 function exportClientPDF() {
   const { c, hist } = getClientFiadoData();
   if(!c) return;
-
-  // Create a hidden print-only element
   let root = document.getElementById('pdfRoot');
   if(!root) { root = document.createElement('div'); root.id='pdfRoot'; document.body.appendChild(root); }
   root.style.cssText = 'display:none;position:fixed;inset:0;background:#fff;z-index:99999;overflow:auto;padding:24px';
   root.innerHTML = buildFiadoHTML(c, hist, true);
   root.style.display = 'block';
-
-  // Title for PDF
   const origTitle = document.title;
   document.title = `Fiado - ${c.name} - ${new Date().toLocaleDateString('es-PE')}`;
-
   setTimeout(() => {
     window.print();
-    setTimeout(() => {
-      root.style.display = 'none';
-      document.title = origTitle;
-    }, 500);
+    setTimeout(() => { root.style.display = 'none'; document.title = origTitle; }, 500);
   }, 200);
-
   toast(`PDF generado para ${c.name}`,'📄');
 }
 
-// ── SEND WHATSAPP ─────────────────────────────────────────────
 function sendWhatsApp() {
   const { c, hist } = getClientFiadoData();
   if(!c) return;
-
   const pending = hist.filter(f => f.status !== 'pagado');
   const total   = pending.reduce((s,f) => s+(f.total||0), 0);
   const bizName = document.getElementById('bizName')?.value || 'Mi Bodega';
   const currency= document.getElementById('currency')?.value || 'S/';
   const today   = new Date().toLocaleDateString('es-PE',{day:'2-digit',month:'long',year:'numeric'});
-
-  // Build WhatsApp message text
   let msg = `📦 *${bizName}*\n`;
   msg += `📋 *Estado de cuenta — ${today}*\n`;
   msg += `${'─'.repeat(30)}\n\n`;
   msg += `👤 *Cliente:* ${c.name}\n`;
   msg += `📞 *Teléfono:* ${c.phone||'—'}\n\n`;
-
   if(pending.length > 0) {
     msg += `🧾 *Fiados pendientes:*\n`;
     pending.forEach((f, i) => {
@@ -1619,66 +1333,31 @@ function sendWhatsApp() {
     msg += `✅ *¡Sin deudas pendientes!*\n`;
     msg += `Gracias por mantener tu cuenta al día 🙏\n`;
   }
-
   msg += `\n_Mensaje generado por Nexora Bodega_`;
-
-  // Clean phone: remove spaces and dashes
   let phone = (c.phone||'').replace(/[\s\-\(\)]/g,'');
-  // Add Peru country code if local number
   if(phone.startsWith('9') && phone.length === 9) phone = '51' + phone;
   if(phone.startsWith('0')) phone = '51' + phone.slice(1);
-
   const waUrl = phone
     ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
     : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-
   window.open(waUrl, '_blank');
   toast(`Abriendo WhatsApp para ${c.name}`,'💬');
 }
 
-
-
-
 // ============================================================
-// FULLSCREEN — Logo click (app fills entire screen, nothing changes)
+// FULLSCREEN
 // ============================================================
 function toggleFullscreen() {
-  const isFs = !!(
-    document.fullscreenElement ||
-    document.webkitFullscreenElement ||
-    document.mozFullScreenElement
-  );
-  if (!isFs) {
-    enterFullscreen();
-  } else {
-    exitFullscreen();
-  }
+  const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement);
+  if (!isFs) enterFullscreen(); else exitFullscreen();
 }
-
 function enterFullscreen() {
   const el = document.documentElement;
-  const req = el.requestFullscreen
-    || el.webkitRequestFullscreen
-    || el.mozRequestFullScreen
-    || el.msRequestFullscreen;
-  if (req) {
-    req.call(el).catch(() => {
-      // Browser blocked it (e.g. not triggered by user gesture in some contexts)
-      // Nothing to do — app just stays as-is
-    });
-  }
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+  if (req) req.call(el).catch(() => {});
 }
-
 function exitFullscreen() {
-  const ex = document.exitFullscreen
-    || document.webkitExitFullscreen
-    || document.mozCancelFullScreen
-    || document.msExitFullscreen;
+  const ex = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
   if (ex) ex.call(document);
 }
-
-// Escape key exits fullscreen (browser handles this natively too, but belt-and-suspenders)
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') exitFullscreen();
-});
-
+document.addEventListener('keydown', e => { if (e.key === 'Escape') exitFullscreen(); });

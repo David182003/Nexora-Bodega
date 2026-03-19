@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="theme-color" content="#060d1a">
+  <title>Nexora Bodega</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore, collection, getDocs, addDoc, updateDoc, deleteDoc,
+      doc, query, orderBy, onSnapshot, serverTimestamp, increment, where, getDoc, setDoc
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // ============================================================
+    // 🔥 CONFIGURACIÓN FIREBASE — nexora-bodega-v2
+    // ============================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyAepJl_uy0GV8zRI07b4PMrWOvjJVyVJxs",
+      authDomain: "nexora-bodega-v2.firebaseapp.com",
+      projectId: "nexora-bodega-v2",
+      storageBucket: "nexora-bodega-v2.firebasestorage.app",
+      messagingSenderId: "1079152641638",
+      appId: "1:1079152641638:web:6a63131f2a4e94fe3c0fa7"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // ---- Exponer al scope global ----
+    window._db = db;
+    window._fs = {
+      collection, getDocs, addDoc, updateDoc, deleteDoc,
+      doc, query, orderBy, onSnapshot, serverTimestamp,
+      increment, where, getDoc, setDoc
+    };
+    window._fbReady = true;
+    document.dispatchEvent(new Event('firebase-ready'));
+  </script>
+</head>
+
+<body>
+
+  <!-- LOADING -->
+  <div class="loading-screen" id="loadingScreen">
+    <div class="ld-logo">📦</div>
+    <div class="ld-name">Nexora <em>Bodega</em></div>
+    <div class="ld-bar">
+      <div class="ld-fill"></div>
+    </div>
+    <div class="ld-txt" id="ldTxt">Conectando con Firebase…</div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast" id="toast">
+    <span class="t-ic" id="tIc">✅</span>
+    <span class="t-tx" id="tTx">Listo</span>
+  </div>
+
+  <!-- SIDEBAR OVERLAY -->
+  <div class="sb-overlay" id="sbOv" onclick="closeSB()"></div>
+
+  <!-- ===== MODALES ===== -->
+
+  <!-- Agregar Producto -->
+  <div class="overlay" id="mProd">
+    <div class="mdl">
+      <div class="mdl-hd">
+        <span class="mdl-ttl">➕ Nuevo Producto</span>
+        <button class="mdl-x" onclick="closeM('mProd')">✕</button>
+      </div>
+      <div class="fg"><label class="fl">Nombre</label><input class="fi" id="pNm" placeholder="Coca Cola 500ml"></div>
+      <div class="f2">
+        <div class="fg"><label class="fl">Precio (S/)</label><input class="fi" id="pPr" type="number" step=".01"
+            placeholder="0.00"></div>
+        <div class="fg"><label class="fl">Stock</label><input class="fi" id="pSt" type="number" placeholder="0"></div>
+      </div>
+      <div class="f2">
+        <div class="fg"><label class="fl">Categoría</label>
+          <select class="fi" id="pCat">
+            <option>Bebidas</option>
+            <option>Snacks</option>
+            <option>Lácteos</option>
+            <option>Abarrotes</option>
+            <option>Otros</option>
+          </select>
+        </div>
+        <div class="fg"><label class="fl">Stock mínimo</label><input class="fi" id="pMin" type="number" placeholder="5">
+        </div>
+      </div>
+      <div class="fg"><label class="fl">Código de barras</label><input class="fi" id="pCod" placeholder="7501030450636">
+      </div>
+      <div class="fg">
+        <label class="fl">Foto del producto (URL)</label>
+        <div class="img-url-wrap">
+          <div class="img-url-preview" id="imgUrlPreview">
+            <div class="img-url-fallback" id="imgUrlFallback">📷</div>
+            <img id="imgUrlImg" src="" alt=""
+              style="display:none;width:100%;height:100%;object-fit:cover;border-radius:9px">
+          </div>
+          <div style="flex:1">
+            <input class="fi" id="pImgUrl" placeholder="https://i.imgur.com/ejemplo.jpg"
+              oninput="previewImgUrl(this.value)" style="margin-bottom:6px">
+            <div style="font-size:11px;color:var(--text3);line-height:1.5">
+              Pega la URL de imagen del producto.<br>
+              Si la imagen no carga, se mostrará el ícono seleccionado.
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="fg">
+        <label class="fl">Ícono del producto</label>
+        <div class="emoji-pick-row">
+          <div class="emoji-preview" id="emojiPreview" onclick="toggleEmojiPicker()">🥤</div>
+          <div class="emoji-pick-info">
+            <div style="font-size:13px;font-weight:600;color:var(--text)">Toca para elegir ícono</div>
+            <div style="font-size:11px;color:var(--text3);margin-top:2px">Catálogo de productos de bodega</div>
+          </div>
+        </div>
+        <!-- EMOJI PICKER PANEL -->
+        <div class="emoji-panel" id="emojiPanel">
+          <div class="ecat-tabs" id="ecatTabs"></div>
+          <div class="emoji-grid" id="emojiGrid"></div>
+        </div>
+        <input type="hidden" id="pEm" value="🥤">
+      </div>
+      <button class="sub-btn" onclick="saveProduct()">💾 Guardar Producto</button>
+    </div>
+  </div>
+
+
+  <!-- Editar Producto -->
+  <div class="overlay" id="mEditProd">
+    <div class="mdl">
+      <div class="mdl-hd">
+        <span class="mdl-ttl">✏️ Editar Producto</span>
+        <button class="mdl-x" onclick="closeM('mEditProd')">✕</button>
+      </div>
+      <input type="hidden" id="eProdId">
+      <div class="fg"><label class="fl">Nombre</label><input class="fi" id="eNm" placeholder="Coca Cola 500ml"></div>
+      <div class="f2">
+        <div class="fg"><label class="fl">Precio (S/)</label><input class="fi" id="ePr" type="number" step=".01"
+            placeholder="0.00"></div>
+        <div class="fg"><label class="fl">Stock</label><input class="fi" id="eSt" type="number" placeholder="0"></div>
+      </div>
+      <div class="f2">
+        <div class="fg"><label class="fl">Categoría</label>
+          <select class="fi" id="eCat">
+            <option>Bebidas</option>
+            <option>Snacks</option>
+            <option>Lácteos</option>
+            <option>Abarrotes</option>
+            <option>Otros</option>
+          </select>
+        </div>
+        <div class="fg"><label class="fl">Stock mínimo</label><input class="fi" id="eMin" type="number" placeholder="5">
+        </div>
+      </div>
+      <div class="fg"><label class="fl">Código de barras</label><input class="fi" id="eCod" placeholder="7501030450636">
+      </div>
+      <!-- Image URL -->
+      <div class="fg">
+        <label class="fl">Foto del producto (URL)</label>
+        <div class="img-url-wrap">
+          <div class="img-url-preview" id="eImgUrlPreview">
+            <div class="img-url-fallback" id="eImgUrlFallback">📷</div>
+            <img id="eImgUrlImg" src="" alt=""
+              style="display:none;width:100%;height:100%;object-fit:cover;border-radius:9px">
+          </div>
+          <div style="flex:1">
+            <input class="fi" id="eImgUrl" placeholder="https://i.imgur.com/ejemplo.jpg"
+              oninput="previewEditImgUrl(this.value)" style="margin-bottom:6px">
+            <div style="font-size:11px;color:var(--text3);line-height:1.5">Si la imagen no carga se mostrará el ícono.
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- Emoji picker -->
+      <div class="fg">
+        <label class="fl">Ícono del producto</label>
+        <div class="emoji-pick-row">
+          <div class="emoji-preview" id="eEmojiPreview" onclick="toggleEditEmojiPicker()">📦</div>
+          <div class="emoji-pick-info">
+            <div style="font-size:13px;font-weight:600;color:var(--text)">Toca para elegir ícono</div>
+            <div style="font-size:11px;color:var(--text3);margin-top:2px">Fallback si la imagen falla</div>
+          </div>
+        </div>
+        <div class="emoji-panel" id="eEmojiPanel">
+          <div class="ecat-tabs" id="eEcatTabs"></div>
+          <div class="emoji-grid" id="eEmojiGrid"></div>
+        </div>
+        <input type="hidden" id="eEm" value="📦">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px">
+        <button class="sub-btn" style="background:linear-gradient(90deg,#e0173a,#c0102a);margin-top:0"
+          onclick="confirmDeleteProduct()">🗑 Eliminar</button>
+        <button class="sub-btn" style="margin-top:0" onclick="updateProduct()">💾 Guardar Cambios</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmar Eliminación -->
+  <div class="overlay" id="mConfirmDelete">
+    <div class="mdl" style="max-width:360px;text-align:center">
+      <div style="font-size:48px;margin-bottom:12px">🗑️</div>
+      <div class="mdl-ttl" style="margin-bottom:8px">¿Eliminar producto?</div>
+      <div style="color:var(--text3);font-size:13px;margin-bottom:6px" id="delProdName">Este producto</div>
+      <div style="color:var(--red);font-size:12px;margin-bottom:22px">Esta acción no se puede deshacer.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <button class="sub-btn" style="background:var(--bg3);color:var(--text);margin-top:0"
+          onclick="closeM('mConfirmDelete')">Cancelar</button>
+        <button class="sub-btn" style="background:linear-gradient(90deg,#e0173a,#c0102a);margin-top:0"
+          onclick="deleteProduct()">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Agregar Cliente -->
+  <div class="overlay" id="mClient">
+    <div class="mdl">
+      <div class="mdl-hd">
+        <span class="mdl-ttl">👤 Nuevo Cliente</span>
+        <button class="mdl-x" onclick="closeM('mClient')">✕</button>
+      </div>
+      <div class="fg"><label class="fl">Nombre completo</label><input class="fi" id="cNm" placeholder="María Pérez">
+      </div>
+      <div class="f2">
+        <div class="fg"><label class="fl">Teléfono</label><input class="fi" id="cPh" placeholder="987 654 321"></div>
+        <div class="fg"><label class="fl">Límite crédito (S/)</label><input class="fi" id="cLim" type="number"
+            placeholder="100"></div>
+      </div>
+      <div class="fg"><label class="fl">Notas</label><input class="fi" id="cNote"
+          placeholder="Vecino, paga quincenal..."></div>
+      <button class="sub-btn" onclick="saveClient()">💾 Guardar Cliente</button>
+    </div>
+  </div>
+
+  <!-- Venta Completada -->
+  <div class="overlay" id="mSale">
+    <div class="mdl" style="text-align:center">
+      <div style="font-size:56px;margin-bottom:12px" id="saleEmoji">🎉</div>
+      <div class="mdl-ttl" style="text-align:center;margin-bottom:6px" id="saleTtl">¡Venta Registrada!</div>
+      <div style="color:var(--text3);font-size:13px;margin-bottom:18px" id="saleDesc">La venta se procesó correctamente
+      </div>
+      <div style="background:var(--bg3);border-radius:11px;padding:14px;margin-bottom:18px">
+        <div style="font-size:12px;color:var(--text3);margin-bottom:3px">Total cobrado</div>
+        <div style="font-family:'Syne',sans-serif;font-size:30px;font-weight:800;color:var(--green)" id="saleTotal">S/
+          0.00</div>
+        <div style="font-size:12px;color:var(--text3);margin-top:4px" id="salePay">Efectivo</div>
+      </div>
+      <button class="sub-btn" onclick="closeM('mSale');resetCart()">Nueva Venta ➡</button>
+    </div>
+  </div>
+
+  <!-- Detalle Cliente -->
+  <div class="overlay" id="mClientDetail">
+    <div class="mdl" style="max-width:500px">
+      <div class="mdl-hd">
+        <span class="mdl-ttl" id="cdName">Cliente</span>
+        <button class="mdl-x" onclick="closeM('mClientDetail')">✕</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px">
+        <div class="cl-av" id="cdAv" style="width:50px;height:50px;font-size:18px">?</div>
+        <div style="flex:1">
+          <div style="font-size:13px;color:var(--text2)" id="cdPhone">—</div>
+          <div style="font-size:12px;color:var(--text3);margin-top:2px" id="cdNote">—</div>
+        </div>
+      </div>
+      <!-- crédito -->
+      <div style="background:var(--bg3);border-radius:11px;padding:14px;margin-bottom:16px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:7px">
+          <span style="color:var(--text3)">Crédito usado</span>
+          <span style="color:var(--yellow);font-weight:700" id="cdDebt">S/ 0 / S/ 0</span>
+        </div>
+        <div class="fi-bar2" style="margin-bottom:0">
+          <div class="fi-f2" id="cdBar" style="width:0%"></div>
+        </div>
+      </div>
+      <!-- historial fiados -->
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div style="font-family:'Syne',sans-serif;font-size:13px;font-weight:700">📋 Historial de Fiados</div>
+        <div style="display:flex;gap:6px">
+          <button class="cd-action-btn" id="cdWaBtn" onclick="sendWhatsApp()" title="Enviar por WhatsApp">
+            <span style="font-size:16px">💬</span><span class="cd-action-lbl">WhatsApp</span>
+          </button>
+          <button class="cd-action-btn cd-action-pdf" id="cdPdfBtn" onclick="exportClientPDF()" title="Exportar PDF">
+            <span style="font-size:16px">📄</span><span class="cd-action-lbl">PDF</span>
+          </button>
+        </div>
+      </div>
+      <div class="fiado-hist" id="cdHist">
+        <div style="text-align:center;color:var(--text3);font-size:13px;padding:20px">Sin registros</div>
+      </div>
+      <!-- totales resumen -->
+      <div id="cdSummary"
+        style="display:none;background:var(--bg3);border-radius:11px;padding:12px 14px;margin-top:12px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text3);margin-bottom:4px">
+          <span>Fiados pendientes</span><span id="cdPendCount">0</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;color:var(--yellow)">
+          <span>Total a cancelar</span><span id="cdTotalDebt">S/ 0.00</span>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">
+        <button class="sub-btn" id="cdPayBtn"
+          style="background:linear-gradient(90deg,var(--green),#00b377);margin-top:0">💵 Registrar Pago</button>
+        <button class="sub-btn"
+          style="background:var(--bg3);color:var(--text);border:1px solid var(--border);margin-top:0"
+          onclick="closeM('mClientDetail')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== APP ===== -->
+  <div class="app">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+      <div class="logo-wrap">
+        <div class="logo-row">
+          <div class="logo-icon">📦</div>
+          <div>
+            <div class="logo-name">Nexora <em>Bodega</em></div>
+            <div class="logo-tag">Sistema POS · v2.0</div>
+          </div>
+        </div>
+        <div class="sync-badge">
+          <div class="sync-dot"></div>
+          <span id="fbStatusTxt">Conectando…</span>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <div class="nav-label">Principal</div>
+        <button class="nav-btn on" onclick="go('dashboard',this)"><span class="nav-ic">📊</span>Dashboard</button>
+        <button class="nav-btn" onclick="go('inventario',this)"><span class="nav-ic">📦</span>Inventario<span
+            class="nav-pill" id="lowBadge" style="display:none">0</span></button>
+        <button class="nav-btn" onclick="go('ventas',this)"><span class="nav-ic">🛒</span>Ventas (POS)</button>
+        <div class="nav-label">Herramientas</div>
+        <button class="nav-btn" onclick="go('scanner',this)"><span class="nav-ic">📷</span>Escáner</button>
+        <button class="nav-btn" onclick="go('clientes',this)"><span class="nav-ic">👥</span>Clientes</button>
+        <div class="nav-label">Sistema</div>
+        <button class="nav-btn" onclick="toast('Módulo próximamente','📈')"><span
+            class="nav-ic">📈</span>Reportes</button>
+        <button class="nav-btn" onclick="go('ajustes',this)"><span class="nav-ic">⚙️</span>Ajustes</button>
+      </nav>
+
+      <div class="sid-foot">
+        <div class="usr-row">
+          <div class="usr-av">MR</div>
+          <div>
+            <div class="usr-n">Maria</div>
+            <div class="usr-r">Administradora</div>
+          </div>
+          <span style="color:var(--text3);font-size:13px;margin-left:auto">⋮</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <div class="main">
+      <header class="top">
+        <button class="burger" onclick="toggleSB()">☰</button>
+        <div class="top-title" id="topTitle">Dashboard</div>
+        <div class="top-acts">
+          <div class="fb-status demo" id="fbBadge">
+            <div class="fb-dot"></div><span id="fbBadgeTxt">Demo</span>
+          </div>
+          <button class="t-btn notif-pos" onclick="toast('Sin alertas nuevas','🔔')">🔔 <span>Alertas</span></button>
+        </div>
+      </header>
+
+      <main class="cnt">
+
+        <!-- DASHBOARD -->
+        <div class="page on" id="page-dashboard">
+          <div class="mx">
+            <div class="card mc b">
+              <div class="mc-ic b">💰</div>
+              <div class="mc-lbl">Ventas hoy</div>
+              <div class="mc-val b" id="mVentas">S/ 0</div>
+              <div class="mc-d up" id="mVDelta">Cargando…</div>
+            </div>
+            <div class="card mc p">
+              <div class="mc-ic p">🧾</div>
+              <div class="mc-lbl">Transacciones</div>
+              <div class="mc-val p" id="mTx">0</div>
+              <div class="mc-d" id="mTxSub">hoy</div>
+            </div>
+            <div class="card mc g">
+              <div class="mc-ic g">📦</div>
+              <div class="mc-lbl">Productos activos</div>
+              <div class="mc-val g" id="mProds">0</div>
+              <div class="mc-d">en inventario</div>
+            </div>
+            <div class="card mc y">
+              <div class="mc-ic y">⚠️</div>
+              <div class="mc-lbl">Stock bajo</div>
+              <div class="mc-val y" id="mLow">0</div>
+              <div class="mc-d dn" id="mLowSub">productos</div>
+            </div>
+          </div>
+          <div class="dgrid">
+            <div class="card ch-card">
+              <div class="ch-hd">
+                <div class="ch-title">Ventas esta semana</div>
+                <div class="ch-tabs">
+                  <button class="cht on" onclick="selTab(this,'7d')">7d</button>
+                  <button class="cht" onclick="selTab(this,'30d')">30d</button>
+                </div>
+              </div>
+              <div class="ch-area">
+                <svg width="100%" height="100%" viewBox="0 0 600 170" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="aGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#0A84FF" stop-opacity=".28" />
+                      <stop offset="100%" stop-color="#0A84FF" stop-opacity="0" />
+                    </linearGradient>
+                    <linearGradient id="lGrad" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stop-color="#0A84FF" />
+                      <stop offset="100%" stop-color="#7C3AED" />
+                    </linearGradient>
+                  </defs>
+                  <line x1="0" y1="42" x2="600" y2="42" stroke="rgba(56,89,140,.12)" stroke-width="1" />
+                  <line x1="0" y1="84" x2="600" y2="84" stroke="rgba(56,89,140,.12)" stroke-width="1" />
+                  <line x1="0" y1="126" x2="600" y2="126" stroke="rgba(56,89,140,.12)" stroke-width="1" />
+                  <path id="chartArea" fill="url(#aGrad)" />
+                  <path id="chartLine" fill="none" stroke="url(#lGrad)" stroke-width="2.5" stroke-linecap="round"
+                    stroke-linejoin="round" />
+                  <g id="chartDots"></g>
+                  <g id="chartLabels" font-size="10" fill="rgba(78,99,128,.8)" font-family="DM Sans"></g>
+                </svg>
+              </div>
+            </div>
+            <div class="card ac-card">
+              <div class="ac-title">Actividad Reciente</div>
+              <div id="activityFeed">
+                <div style="text-align:center;color:var(--text3);font-size:13px;padding:24px">Cargando…</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- INVENTARIO -->
+        <div class="page" id="page-inventario">
+          <div class="sh">
+            <div class="sh-title">📦 Inventario</div>
+            <span id="prodCount" style="font-size:12.5px;color:var(--text3)">0 productos</span>
+          </div>
+          <div class="ctrl">
+            <div class="srch" style="flex:1;min-width:200px">
+              <span>🔍</span>
+              <input placeholder="Buscar producto…" id="invQ" oninput="renderInv()">
+            </div>
+            <button class="f-btn on" onclick="setCatFilter(this,'Todos')">Todos</button>
+            <button class="f-btn" onclick="setCatFilter(this,'Bebidas')">Bebidas</button>
+            <button class="f-btn" onclick="setCatFilter(this,'Snacks')">Snacks</button>
+            <button class="f-btn" onclick="setCatFilter(this,'Lácteos')">Lácteos</button>
+          </div>
+          <div class="pgrid" id="prodGrid"></div>
+        </div>
+
+        <!-- POS -->
+        <div class="page" id="page-ventas">
+          <div class="sh">
+            <div class="sh-title">🛒 Punto de Venta</div>
+          </div>
+          <div class="pos-wrap">
+            <div class="pos-left">
+              <div class="ctrl" style="margin-bottom:12px">
+                <div class="srch" style="flex:1">
+                  <span>🔍</span>
+                  <input placeholder="Buscar producto…" id="posQ" oninput="renderPOS()">
+                </div>
+              </div>
+              <div class="pos-grid" id="posGrid"></div>
+            </div>
+            <div class="cart-wrap">
+              <div class="cart-box">
+                <div class="cart-hd">
+                  <span class="cart-ttl">Carrito</span>
+                  <span class="cart-n" id="cartN">0</span>
+                </div>
+                <div class="cart-body" id="cartBody">
+                  <div class="empty-c">
+                    <div class="empty-ic">🛒</div>
+                    <div class="empty-tx">Toca un producto para agregarlo al carrito</div>
+                  </div>
+                </div>
+                <div class="cart-ft">
+                  <div class="tot-row"><span>Subtotal</span><span class="tot-v" id="sub">S/ 0.00</span></div>
+                  <div class="tot-row"><span>Descuento</span><span class="tot-v">S/ 0.00</span></div>
+                  <div class="tot-row grand"><span>Total</span><span class="tot-v grand" id="tot">S/ 0.00</span></div>
+                  <!-- PAY METHODS -->
+                  <div class="pay-grid" id="payGrid">
+                    <button class="pay-o on" onclick="selPay(this,'efectivo')"><span
+                        class="pi">💵</span>Efectivo</button>
+                    <button class="pay-o" onclick="selPay(this,'yape')"><span class="pi">📱</span>Yape</button>
+                    <button class="pay-o" onclick="selPay(this,'fiado')"><span class="pi">📋</span>Fiado</button>
+                  </div>
+                  <!-- FIADO SECTION -->
+                  <div class="fiado-section" id="fiadoSection">
+                    <div class="fiado-inner">
+                      <div class="fiado-lbl">📋 Selecciona el cliente</div>
+                      <select class="fiado-sel" id="fiadoSel" onchange="onFiadoClient()">
+                        <option value="">— Elige un cliente —</option>
+                      </select>
+                      <div class="fiado-info" id="fiadoInfo">
+                        <div class="fi-row">
+                          <span style="color:var(--text2)">Deuda actual</span>
+                          <span style="color:var(--yellow);font-weight:700" id="fiDebt">S/ 0</span>
+                        </div>
+                        <div class="fi-row">
+                          <span style="color:var(--text2)">Límite</span>
+                          <span style="color:var(--text2)" id="fiLim">S/ 0</span>
+                        </div>
+                        <div class="fi-row">
+                          <span style="color:var(--text2)">Disponible</span>
+                          <span style="color:var(--green);font-weight:700" id="fiAvail">S/ 0</span>
+                        </div>
+                        <div class="fi-bar">
+                          <div class="fi-fill" id="fiFill" style="width:0%"></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <button class="fin-btn" id="finBtn" onclick="finalize()">✅ Finalizar Venta</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SCANNER -->
+        <div class="page" id="page-scanner">
+          <div class="sh">
+            <div class="sh-title">📷 Escáner</div>
+          </div>
+          <div class="scan-wrap">
+            <div class="card scan-box" id="scanBox">
+              <div class="sc-corner sc-tl"></div>
+              <div class="sc-corner sc-tr"></div>
+              <div class="sc-corner sc-bl"></div>
+              <div class="sc-corner sc-br"></div>
+              <div class="sc-line" id="scLine"></div>
+              <div class="sc-ic" id="scIc">📷</div>
+              <div class="sc-tx" id="scTx">Activa la cámara para escanear</div>
+            </div>
+            <button class="scan-btn" id="scBtn" onclick="toggleScan()">📷 Activar Cámara</button>
+            <div class="scan-res card" id="scanRes">
+              <div class="sr-img" id="srImg">🥛</div>
+              <div class="sr-info">
+                <div class="sr-nm" id="srNm">Producto</div>
+                <div class="sr-pr" id="srPr">S/ 0.00</div>
+              </div>
+              <button class="qb"
+                style="width:36px;height:36px;border-radius:9px;font-size:17px;background:var(--blue);border-color:var(--blue)"
+                onclick="addFromScan()">+</button>
+            </div>
+            <div style="margin-top:14px">
+              <div class="fg">
+                <label class="fl">Buscar por código manual</label>
+                <div style="display:flex;gap:8px">
+                  <input type="text" class="fi" id="manCode" placeholder="7501030450636" style="flex:1">
+                  <button
+                    style="padding:0 14px;border-radius:9px;background:linear-gradient(135deg,var(--blue),var(--purple));border:none;color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif"
+                    onclick="scanByCode()">Buscar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CLIENTES -->
+        <div class="page" id="page-clientes">
+          <div class="sh">
+            <div class="sh-title">👥 Clientes</div>
+            <button class="t-btn" onclick="openM('mClient')">+ Nuevo Cliente</button>
+          </div>
+          <div class="ctrl">
+            <div class="srch" style="flex:1">
+              <span>🔍</span>
+              <input placeholder="Buscar cliente…" id="clQ" oninput="renderClients()">
+            </div>
+            <button class="f-btn on" onclick="setClFilter(this,'Todos')">Todos</button>
+            <button class="f-btn" onclick="setClFilter(this,'deuda')">Con deuda</button>
+            <button class="f-btn" onclick="setClFilter(this,'vip')">VIP</button>
+          </div>
+          <div class="cl-grid" id="clientGrid"></div>
+        </div>
+
+        <!-- AJUSTES -->
+        <div class="page" id="page-ajustes">
+          <div class="sh">
+            <div class="sh-title">⚙️ Ajustes</div>
+          </div>
+
+          <!-- APARIENCIA -->
+          <div class="set-section">
+            <div class="set-section-title">🎨 Apariencia</div>
+            <div class="set-card">
+              <!-- Theme Picker -->
+              <div style="padding:16px 20px 4px;border-bottom:1px solid var(--border)">
+                <div style="font-size:13.5px;font-weight:600;color:var(--text);margin-bottom:4px">Tema de la aplicación
+                </div>
+                <div style="font-size:12px;color:var(--text3);margin-bottom:12px">Elige cómo se verá Nexora Bodega</div>
+                <div class="theme-grid">
+                  <!-- DARK -->
+                  <div class="theme-opt on" id="themeOptDark" onclick="applyTheme('dark',this)">
+                    <div class="theme-preview" style="background:#060d1a">
+                      <div class="tp-header" style="background:#0f1c2e">
+                        <div class="tp-dot" style="background:#0A84FF"></div>
+                        <div class="tp-dot" style="background:#7C3AED"></div>
+                      </div>
+                      <div class="tp-body" style="background:#060d1a">
+                        <div class="tp-card" style="background:#0f1c2e"></div>
+                        <div class="tp-card" style="background:#162033"></div>
+                        <div class="tp-card" style="background:#162033"></div>
+                        <div class="tp-card" style="background:#0f1c2e"></div>
+                      </div>
+                    </div>
+                    <div class="theme-name">🌙 Oscuro</div>
+                  </div>
+                  <!-- LIGHT -->
+                  <div class="theme-opt" id="themeOptLight" onclick="applyTheme('light',this)">
+                    <div class="theme-preview" style="background:#f0f4f8">
+                      <div class="tp-header" style="background:#ffffff">
+                        <div class="tp-dot" style="background:#0070e0"></div>
+                        <div class="tp-dot" style="background:#6d28d9"></div>
+                      </div>
+                      <div class="tp-body" style="background:#f0f4f8">
+                        <div class="tp-card" style="background:#ffffff"></div>
+                        <div class="tp-card" style="background:#e8edf3"></div>
+                        <div class="tp-card" style="background:#e8edf3"></div>
+                        <div class="tp-card" style="background:#ffffff"></div>
+                      </div>
+                    </div>
+                    <div class="theme-name">☀️ Claro</div>
+                  </div>
+                  <!-- MIDNIGHT -->
+                  <div class="theme-opt" id="themeOptMidnight" onclick="applyTheme('midnight',this)">
+                    <div class="theme-preview" style="background:#000000">
+                      <div class="tp-header" style="background:#111111">
+                        <div class="tp-dot" style="background:#00e5a0"></div>
+                        <div class="tp-dot" style="background:#0A84FF"></div>
+                      </div>
+                      <div class="tp-body" style="background:#000000">
+                        <div class="tp-card" style="background:#111111"></div>
+                        <div class="tp-card" style="background:#1a1a1a"></div>
+                        <div class="tp-card" style="background:#1a1a1a"></div>
+                        <div class="tp-card" style="background:#111111"></div>
+                      </div>
+                    </div>
+                    <div class="theme-name">🖤 Midnight</div>
+                  </div>
+                </div>
+              </div>
+              <!-- Accent color -->
+              <div style="padding:14px 20px;border-bottom:1px solid var(--border)">
+                <div style="font-size:13.5px;font-weight:600;color:var(--text);margin-bottom:4px">Color de acento</div>
+                <div style="font-size:12px;color:var(--text3);margin-bottom:2px">Color principal de botones y resaltados
+                </div>
+                <div class="accent-grid">
+                  <button class="accent-btn on" id="ac-blue" style="background:linear-gradient(135deg,#0A84FF,#38bdf8)"
+                    onclick="applyAccent('blue',this)" title="Azul"></button>
+                  <button class="accent-btn" id="ac-purple" style="background:linear-gradient(135deg,#7C3AED,#a78bfa)"
+                    onclick="applyAccent('purple',this)" title="Morado"></button>
+                  <button class="accent-btn" id="ac-green" style="background:linear-gradient(135deg,#00e5a0,#0A84FF)"
+                    onclick="applyAccent('green',this)" title="Verde"></button>
+                  <button class="accent-btn" id="ac-orange" style="background:linear-gradient(135deg,#f97316,#ef4444)"
+                    onclick="applyAccent('orange',this)" title="Naranja"></button>
+                  <button class="accent-btn" id="ac-pink" style="background:linear-gradient(135deg,#ec4899,#7C3AED)"
+                    onclick="applyAccent('pink',this)" title="Rosa"></button>
+                  <button class="accent-btn" id="ac-teal" style="background:linear-gradient(135deg,#14b8a6,#0ea5e9)"
+                    onclick="applyAccent('teal',this)" title="Teal"></button>
+                </div>
+              </div>
+              <!-- Font size -->
+              <div class="set-row">
+                <div class="set-ic" style="background:rgba(10,132,255,.12)">🔤</div>
+                <div class="set-info">
+                  <div class="set-label">Tamaño de texto</div>
+                  <div class="set-desc">Ajusta el tamaño de letra en toda la app</div>
+                </div>
+                <div class="set-ctrl" style="display:flex;align-items:center;gap:8px">
+                  <button onclick="changeFontSize(-1)"
+                    style="width:28px;height:28px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:16px;cursor:pointer">−</button>
+                  <span id="fontSizeLbl"
+                    style="font-size:13px;font-weight:700;min-width:36px;text-align:center;color:var(--blue-l)">16px</span>
+                  <button onclick="changeFontSize(1)"
+                    style="width:28px;height:28px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:16px;cursor:pointer">+</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- NEGOCIO -->
+          <div class="set-section">
+            <div class="set-section-title">🏪 Mi Negocio</div>
+            <div class="set-card">
+              <div class="set-row">
+                <div class="set-ic" style="background:rgba(124,58,237,.12)">🏪</div>
+                <div class="set-info">
+                  <div class="set-label">Nombre del negocio</div>
+                </div>
+                <div class="set-ctrl"><input class="set-input" id="bizName" value="Mi Bodega"
+                    style="width:160px;text-align:right"></div>
+              </div>
+              <div class="set-row">
+                <div class="set-ic" style="background:rgba(0,229,160,.12)">💰</div>
+                <div class="set-info">
+                  <div class="set-label">Moneda</div>
+                </div>
+                <div class="set-ctrl">
+                  <select class="set-input" id="currency" style="width:100px">
+                    <option value="S/">S/ (Sol)</option>
+                    <option value="$">$ (Dólar)</option>
+                    <option value="CLP$">CLP$</option>
+                    <option value="COP$">COP$</option>
+                  </select>
+                </div>
+              </div>
+              <div class="set-row" style="border-bottom:none">
+                <div class="set-ic" style="background:rgba(255,202,40,.12)">📍</div>
+                <div class="set-info">
+                  <div class="set-label">Ciudad / País</div>
+                </div>
+                <div class="set-ctrl"><input class="set-input" id="bizCity" value="Trujillo, Perú"
+                    style="width:160px;text-align:right"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- NOTIFICACIONES -->
+          <div class="set-section">
+            <div class="set-section-title">🔔 Alertas</div>
+            <div class="set-card">
+              <div class="set-row">
+                <div class="set-ic" style="background:rgba(255,68,102,.12)">📦</div>
+                <div class="set-info">
+                  <div class="set-label">Alertas de stock bajo</div>
+                  <div class="set-desc">Notificar cuando un producto llega al mínimo</div>
+                </div>
+                <div class="set-ctrl"><label class="toggle"><input type="checkbox" id="togStockAlert" checked
+                      onchange="savePref()"><span class="toggle-slider"></span></label></div>
+              </div>
+              <div class="set-row">
+                <div class="set-ic" style="background:rgba(255,202,40,.12)">📋</div>
+                <div class="set-info">
+                  <div class="set-label">Alertas de fiado vencido</div>
+                  <div class="set-desc">Avisar cuando un fiado lleva +7 días</div>
+                </div>
+                <div class="set-ctrl"><label class="toggle"><input type="checkbox" id="togFiadoAlert" checked
+                      onchange="savePref()"><span class="toggle-slider"></span></label></div>
+              </div>
+              <div class="set-row" style="border-bottom:none;flex-direction:column;align-items:stretch;gap:0">
+                <div style="display:flex;align-items:center;gap:14px;width:100%">
+                  <div class="set-ic" style="background:rgba(10,132,255,.12)">🔊</div>
+                  <div class="set-info">
+                    <div class="set-label">Sonido al vender</div>
+                    <div class="set-desc">Elige el tono que suena al finalizar una venta</div>
+                  </div>
+                  <div class="set-ctrl"><label class="toggle"><input type="checkbox" id="togSound" checked
+                        onchange="savePref()"><span class="toggle-slider"></span></label></div>
+                </div>
+                <!-- SOUND PICKER -->
+                <div id="soundPickerWrap" style="width:100%;padding-top:4px">
+                  <div class="sound-grid" id="soundGrid">
+                    <!-- filled by JS -->
+                  </div>
+                  <div class="sound-volume-row">
+                    <span style="font-size:14px">🔈</span>
+                    <input type="range" class="volume-slider" id="volumeSlider" min="0" max="100" value="70"
+                      oninput="updateVolume(this.value)">
+                    <span style="font-size:14px">🔊</span>
+                    <span id="volLbl"
+                      style="font-size:12px;color:var(--text3);min-width:32px;text-align:right">70%</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- DATOS -->
+          <div class="set-section">
+            <div class="set-section-title">💾 Datos</div>
+            <div class="set-card">
+              <div class="set-row">
+                <div class="set-ic" style="background:rgba(0,229,160,.12)">☁️</div>
+                <div class="set-info">
+                  <div class="set-label">Sincronización Firebase</div>
+                  <div class="set-desc" id="fbSyncDesc">Verificando conexión…</div>
+                </div>
+                <div class="set-ctrl">
+                  <div class="fb-status" id="fbSetBadge">
+                    <div class="fb-dot"></div><span>—</span>
+                  </div>
+                </div>
+              </div>
+              <div class="set-row" style="border-bottom:none">
+                <div class="set-ic" style="background:rgba(255,68,102,.12)">🗑️</div>
+                <div class="set-info">
+                  <div class="set-label">Limpiar datos demo</div>
+                  <div class="set-desc">Eliminar productos y clientes de ejemplo</div>
+                </div>
+                <div class="set-ctrl"><button class="t-btn" onclick="toast('Datos demo eliminados','✅')"
+                    style="color:var(--red);border-color:rgba(255,68,102,.3)">Limpiar</button></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ACERCA DE -->
+          <div class="set-section">
+            <div class="set-section-title">ℹ️ Acerca de</div>
+            <div class="set-card">
+              <div class="set-row" style="border-bottom:none;padding:20px">
+                <div
+                  style="width:44px;height:44px;background:linear-gradient(135deg,var(--blue),var(--purple));border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">
+                  📦</div>
+                <div>
+                  <div style="font-family:'Syne',sans-serif;font-size:15px;font-weight:800">Nexora Bodega</div>
+                  <div style="font-size:12px;color:var(--text3)">Versión 2.1.0 · Sistema POS</div>
+                  <div style="font-size:12px;color:var(--text3);margin-top:2px">Potenciado por Firebase</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style="text-align:center;padding-bottom:20px">
+            <button class="sub-btn" style="width:auto;padding:12px 32px;display:inline-block"
+              onclick="saveSettings()">💾 Guardar Ajustes</button>
+          </div>
+        </div>
+
+
+      </main>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <nav class="bnav">
+    <div class="bnav-inner">
+      <button class="bn on" onclick="go('dashboard',null,this)"><span class="bn-ic">📊</span>Inicio</button>
+      <button class="bn" onclick="go('inventario',null,this)"><span class="bn-ic">📦</span>Stock</button>
+      <button class="bn" onclick="go('ventas',null,this)"><span class="bn-ic">🛒</span>Vender</button>
+      <button class="bn" onclick="go('scanner',null,this)"><span class="bn-ic">📷</span>Escanear</button>
+      <button class="bn" onclick="go('clientes',null,this)"><span class="bn-ic">👥</span>Clientes</button>
+    </div>
+  </nav>
+
+  <!-- FAB -->
+  <button class="fab" id="fab" onclick="fabAction()">+</button>
+
+  <script src="scripts/app.js"></script>
+
+</body>
+
+</html>
